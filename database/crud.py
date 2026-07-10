@@ -1,6 +1,6 @@
 from sqlalchemy.orm import Session
-from sqlalchemy import select, func
-from database.models import Document, User, VectorStore
+from sqlalchemy import select, func, update
+from database.models import Document, User, VectorStore, RefreshToken, PasswordRefresh
 from database.schemas import DocumentCreate, VectorStoreCreate
 from datetime import datetime, timezone
 from uuid import UUID
@@ -131,16 +131,60 @@ def get_user_by_id(db: Session, user_id: UUID) -> User | None:
     return result.scalar_one_or_none()
 
 
-def create_user(db: Session, email: str, password_hash: str,
-                full_name: str, org_name: str = None) -> User:
+def create_user(db: Session, new_user: dict) -> User:
     """Create new CA account."""
-    user = User(
-        email=email.lower().strip(),
-        password_hash=password_hash,
-        full_name=full_name,
-        org_name=org_name
-    )
+    user = User(**new_user)
     db.add(user)
     db.commit()
     db.refresh(user)
-    return user
+    return user   
+
+
+# ── JWT TOKEN CRUD ────────────────────────────────────────────────────
+def save_refresh_token(db: Session, token_data: dict) -> None:
+    """Save refresh token to database. Called on login and refresh."""
+    db_token = RefreshToken(**token_data)
+    db.add(db_token)
+    db.commit()
+    
+
+def refresh_token_revoked(db: Session, token: str) -> None:
+    """Mark a refresh token as revoked."""
+    db.execute(
+        update(RefreshToken)
+        .where(RefreshToken.token == token)
+        .values(is_revoked=True)
+    )
+    db.commit()
+    
+def get_refresh_token(db: Session, token: str) -> RefreshToken | None:
+    db_token = db.execute(
+        select(RefreshToken).where(RefreshToken.token == token)
+    )
+    
+    return db_token.scalar_one_or_none()
+
+
+def get_user_by_password_token(db: Session, token: str) -> User | None:
+    """Get user associated with a password reset token."""
+    db_password_token = db.execute(
+        select(PasswordRefresh).where(PasswordRefresh.token == token)
+    ).scalar_one_or_none()
+    if db_password_token is None:
+        return None
+    return get_user_by_id(db, db_password_token.user_id)
+
+
+def update_user_password(db: Session, user_id: UUID, new_password_hash: str) -> bool:
+    """Update user's password hash."""
+    user = db.execute(
+        select(User).where(User.id == user_id)
+    ).scalar_one_or_none()
+
+    if user is None:
+        return False
+
+    user.password_hash = new_password_hash
+    db.commit()
+    db.refresh(user)
+    return True

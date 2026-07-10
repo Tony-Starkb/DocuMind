@@ -10,6 +10,7 @@ import uuid
 from sqlalchemy.orm import Session
 
 from helpers.file_precessing import process_file
+from helpers.dependencies import get_current_user
 from database import crud, schemas
 from database.database import get_db
 
@@ -24,7 +25,7 @@ async def upload_file(
     background_tasks: BackgroundTasks,
     file: UploadFile = File(...),
     db: Session = Depends(get_db),
-    # current_user = Depends(get_current_user)  # uncomment when auth is ready
+    current_user = Depends(get_current_user)  # uncomment when auth is ready
 ):
     """
     Upload a document for analysis.
@@ -61,7 +62,7 @@ async def upload_file(
     document = crud.add_document(
         db=db,
         document=schemas.DocumentCreate(
-            user_id=None,               # Replace with current_user.id after auth
+            user_id=current_user.id,               # Replace with current_user.id after auth
             original_filename=file.filename,
             storage_path=file_path,
             file_type=file.content_type,
@@ -87,7 +88,7 @@ async def upload_file(
 @router.get("/", response_model=list[schemas.AllDocumentsReturn])
 def get_all_documents(
     db: Session = Depends(get_db),
-    # current_user = Depends(get_current_user)
+    current_user = Depends(get_current_user)
 ):
     """
     Return all documents for the logged-in CA.
@@ -102,7 +103,7 @@ def get_all_documents(
 def get_document_status(
     document_id: str,
     db: Session = Depends(get_db),
-    # current_user = Depends(get_current_user)
+    current_user = Depends(get_current_user)
 ):
     """
     Poll document processing status.

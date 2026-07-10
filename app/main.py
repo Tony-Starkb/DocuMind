@@ -10,6 +10,7 @@ load_dotenv()  # This must run before anything else
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from routers.documents import router as document_router
+from routers.auth import router as auth_router
 
 documind = FastAPI(
     title="DocuMind",
@@ -37,6 +38,6 @@ async def root():
     return {"message": "Welcome to DocuMind API!"}
 
 documind.include_router(document_router)
-#documind.include_router(auth_router)
+documind.include_router(auth_router)
 
 

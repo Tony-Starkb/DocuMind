@@ -55,7 +55,7 @@ class SingleDocumentReturn(BaseModel):
     status: DocumentStatus
     is_scanned: bool
     page_count: Optional[int]
-    uploaded_at: datetime
+    uploaded_at: datetime     
     processed_at: Optional[datetime]
 
     model_config = {"from_attributes": True}
@@ -107,3 +107,14 @@ class TokenResponse(BaseModel):
     """What login returns."""
     access_token: str
     token_type: str = "bearer"
+    
+class ForgotPassword(BaseModel):
+    
+    email: EmailStr
+    
+    
+    
+class ResetPAssowrd(BaseModel):
+    
+    password_token: str
+    new_password: str

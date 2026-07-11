@@ -165,6 +165,13 @@ def get_refresh_token(db: Session, token: str) -> RefreshToken | None:
     return db_token.scalar_one_or_none()
 
 
+def save_password_token(db: Session, token_data: dict) -> None:
+    """Save password reset token to database."""
+    db_token = PasswordRefresh(**token_data)
+    db.add(db_token)
+    db.commit()
+
+
 def get_user_by_password_token(db: Session, token: str) -> User | None:
     """Get user associated with a password reset token."""
     db_password_token = db.execute(

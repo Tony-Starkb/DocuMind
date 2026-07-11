@@ -8,7 +8,8 @@ The dependency function will be used in the routers/endpoints
 from fastapi import Depends, HTTPException, status
 from fastapi.security import OAuth2PasswordBearer, HTTPBearer
 from sqlalchemy.orm import Session
-from database.crud import get_user_by_email
+from database.crud import get_user_by_email, get_user_by_id
+from database.database import get_db
 from helpers.password_hashing import validate_password_hash
 from datetime import timedelta, datetime, timezone
 import jwt
@@ -30,7 +31,7 @@ def authenticate_user(email: str, password: str, db: Session):
             detail = "Invalid email or password"
         )
         
-    if not validate_password(password, user.password_hash):
+    if not validate_password_hash(password, user.password_hash):
         raise HTTPException(
             status_code = status.HTTP_401_UNAUTHORIZED,
             detail = "Invalid email or password"
@@ -58,13 +59,13 @@ def get_current_user(token: str = Depends(OAuth2PasswordBearer(tokenUrl="/auth/l
     """
     try:
         payload = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
-        email: str = payload.get("sub")
-        if email is None:
+        user_id: str = payload.get("sub")
+        if user_id is None:
             raise HTTPException(
                 status_code=status.HTTP_401_UNAUTHORIZED,
                 detail="Invalid authentication credentials",
             )
-        user = get_user_by_email(db, email)
+        user = get_user_by_id(db, user_id)
         if user is None:
             raise HTTPException(
                 status_code=status.HTTP_401_UNAUTHORIZED,

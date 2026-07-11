@@ -96,7 +96,7 @@ def get_all_documents(
     """
     # Replace "temp-user-id" with current_user.id after auth is wired
     # For now returns empty list since user_id filtering needs auth
-    return []
+    return crud.get_all_documents_by_user(db, user_id=current_user.id)
 
 
 @router.get("/{document_id}/status", response_model=schemas.SingleDocumentReturn)

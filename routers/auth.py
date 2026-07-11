@@ -9,10 +9,10 @@ import uuid
 import smtplib
 from email.message import EmailMessage
 from helpers.file_precessing import process_file
-from database.crud import get_user_by_email, create_user, save_refresh_token, get_user_by_id, refresh_token_revoked, get_refresh_token, get_user_by_password_token, update_user_password
+from database.crud import get_user_by_email, create_user, save_refresh_token, get_user_by_id, refresh_token_revoked, get_refresh_token, get_user_by_password_token, update_user_password, save_password_token
 from database.database import get_db
 from sqlalchemy.orm import Session
-from database.schemas import UserCreate, UserOut, LoginInput, TokenResponse
+from database.schemas import UserCreate, UserOut, LoginInput, TokenResponse, ForgotPassword, ResetPassword
 from typing import Annotated, Optional
 from fastapi.security import OAuth2PasswordRequestForm
 
@@ -101,11 +101,11 @@ def sign_up(user_in: UserCreate, db: Session = Depends(get_db)):
 @router.post(
     "/login",
     response_model = TokenResponse,
-    status_code = status.HTTP_200_ok
+    status_code = status.HTTP_200_OK
 )
 
 def user_login(
-    user: Annotated[OAuth2PasswordRequestForm, Depends()],
+    user: LoginInput,
     response: Response,
     db: Session = Depends(get_db),
 ) -> TokenResponse:
@@ -143,7 +143,6 @@ def user_login(
 	)
     
     refresh_token_data = {
-    	"id": str(uuid.uuid4()),
     	"user_id": authenticated_user.id,  
     	"token": refresh_token,
     	"is_revoked": False,                
@@ -157,7 +156,7 @@ def user_login(
 
 
 
-@router.put("/refresh", response=TokenResponse, status_code=status.HTTP_200_ok)
+@router.put("/refresh", response_model=TokenResponse, status_code=status.HTTP_200_OK)
 def renew_refresh_token(
     response: Response,
     refresh_token: Optional[str] = Cookie(None),
@@ -187,12 +186,7 @@ def renew_refresh_token(
             headers={"WWW-Authenticate": "Bearer"},
         )
     
-    if token_in_db.is_revoked == True:
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Refresh token has been revoked",
-            headers={"WWW-Authenticate": "Bearer"},
-        )
+    
     if not token_in_db:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
@@ -200,7 +194,14 @@ def renew_refresh_token(
             headers={"WWW-Authenticate": "Bearer"},
         )
         
-    expires_at = datetime.fromisoformat(token_in_db.get("expires_at"))
+    if token_in_db.is_revoked == True:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Refresh token has been revoked",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+        
+    expires_at = token_in_db.expires_at
     if expires_at < datetime.now(timezone.utc):
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
@@ -209,7 +210,7 @@ def renew_refresh_token(
         )
         
     refresh_token_revoked(db, refresh_token)
-    user = get_user_by_id(db, token_in_db["user_id"])
+    user = get_user_by_id(db, token_in_db.user_id)   
     
     access_token_expire = timedelta(minutes=int(ACCESS_TOKEN_EXPIRE_MINUTES))
     access_token = create_token(
@@ -242,7 +243,6 @@ def renew_refresh_token(
 	)
     
     refresh_token_data = {
-    	"id": str(uuid.uuid4()),
     	"user_id": user.id,  
     	"token": refresh_token,
     	"is_revoked": False,                
@@ -297,22 +297,22 @@ def logout_user(
 @router.post("/forgot-password", status_code=status.HTTP_200_OK)
 def forgot_password(
     db: Session = Depends(get_db),
-    email: str = None,
+    body: ForgotPassword = None,
     background_tasks: BackgroundTasks = None,
 ):
-    if not email:
+    if not body.email:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Email is required"
         )
 
-    if not isinstance(email, str) or "@" not in email:
+    if not isinstance(body.email, str) or "@" not in body.email:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Invalid email format"
         )
 
-    user = get_user_by_email(db, email.lower().strip())
+    user = get_user_by_email(db, body.email.lower().strip())
 
     if not user:
         return {
@@ -320,7 +320,7 @@ def forgot_password(
         }
 
     password_token_expire = timedelta(minutes=int(PASSWORD_TOKEN_EXPIRE_MINUTES))
-    access_token = create_token(
+    password_token = create_token(
         payload={
             "sub": user.id,
             "email": user.email,
@@ -329,8 +329,15 @@ def forgot_password(
         },
         expire_time = password_token_expire
     )
+    password_token_data = {
+        "user_id": user.id,
+        "token": password_token,
+        "is_revoked": False,
+        "expires_at": datetime.now(timezone.utc) + password_token_expire,
+    }
+    save_password_token(db, password_token_data)
 
-    background_tasks.add_task(send_password_reset_email, user.email, access_token)
+    background_tasks.add_task(send_password_reset_email, user.email, password_token)
 
     return {
         "message": "Password reset email sent successfully"
@@ -340,16 +347,15 @@ def forgot_password(
 @router.post("/reset-password", status_code=status.HTTP_200_OK)
 def reset_password(
     db: Session = Depends(get_db),
-    token: str = None,
-    new_password: str = None
+    body: ResetPassword = None
 ):
-    if not token or not new_password:
+    if not body.token or not body.new_password:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Token and new password are required"
         )
 
-    user = get_user_by_password_token(db, token)
+    user = get_user_by_password_token(db, body.token)
 
     if not user:
         raise HTTPException(
@@ -357,7 +363,7 @@ def reset_password(
             detail="Invalid or expired token"
         )
         
-    password_hash = password_to_hash(new_password)
+    password_hash = password_to_hash(body.new_password)
 
     update_user_password(db, user.id, password_hash)
 

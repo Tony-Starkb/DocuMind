@@ -114,7 +114,7 @@ class ForgotPassword(BaseModel):
     
     
     
-class ResetPAssowrd(BaseModel):
+class ResetPassword(BaseModel):
     
     password_token: str
     new_password: str

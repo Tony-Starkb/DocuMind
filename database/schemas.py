@@ -112,9 +112,29 @@ class ForgotPassword(BaseModel):
     
     email: EmailStr
     
-    
-    
 class ResetPassword(BaseModel):
     
     password_token: str
     new_password: str
+    
+
+class AnalysisReport(BaseModel):
+    """Returns the complete analysis of the document that the user upload"""
+    complete_analysis: str
+    chat_id: Optional[UUID] = None
+    
+    
+class CreateChat(BaseModel):
+    """Used to create a new chat session for a specific user and document."""
+    user_id: UUID
+    document_id: UUID
+    title: Optional[str] = None
+    
+class ChatInput(BaseModel):
+    question: str
+
+
+class Analysis(BaseModel):
+    document_id: UUID
+    user_id: UUID
+    content: str

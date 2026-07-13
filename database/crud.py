@@ -1,9 +1,9 @@
 from sqlalchemy.orm import Session
 from sqlalchemy import select, func, update
-from database.models import Document, User, VectorStore, RefreshToken, PasswordRefresh
-from database.schemas import DocumentCreate, VectorStoreCreate
+from database.models import Document, User, VectorStore, RefreshToken, PasswordRefresh, Chat, ChatMessage
+from database.schemas import DocumentCreate, VectorStoreCreate, CreateChat, Analysis
 from datetime import datetime, timezone
-from uuid import UUID
+from uuid import UUID  
 
 
 # ── DOCUMENT CRUD ────────────────────────────────────────────────
@@ -195,3 +195,74 @@ def update_user_password(db: Session, user_id: UUID, new_password_hash: str) -> 
     db.commit()
     db.refresh(user)
     return True
+
+
+# ── CHAT ────────────────────────────────────────────────────
+
+def get_chat_by_document(db: Session, document_id: UUID, user_id: UUID):
+    result = db.execute(
+        select(Chat)
+        .where(Chat.document_id == document_id)
+        .where(Chat.user_id == user_id)
+    )
+    return result.scalar_one_or_none()
+
+
+def create_chat(db: Session, document_id: UUID, user_id: UUID) -> Chat:
+    chat = Chat(
+        document_id=document_id,
+        user_id=user_id,
+        title=f"Analysis Session"
+    )
+    db.add(chat)
+    db.commit()
+    db.refresh(chat)
+    return chat
+
+
+def save_chat_message(db: Session, chat_id: UUID, role: str, content: str, citations=None) -> ChatMessage:
+    message = ChatMessage(
+        chat_id=chat_id,
+        role=role,
+        content=content,
+        citations=citations
+    )
+    db.add(message)
+    db.commit()
+    db.refresh(message)
+    return message
+
+
+def get_chat_messages(db: Session, chat_id: UUID) -> list[ChatMessage]:
+    result = db.execute(
+        select(ChatMessage)
+        .where(ChatMessage.chat_id == chat_id)
+        .order_by(ChatMessage.created_at.asc())
+    )
+    return result.scalars().all()
+
+
+# ── ANALYSIS ────────────────────────────────────────────────────
+
+
+def get_analysis_record(db: Session, document_id: UUID, user_id: UUID):
+    
+    db_analysis = db.execute(
+        select(Analysis)
+        .where(Analysis.document_id == document_id)
+        .where(Analysis.user_id == user_id)
+    )
+    
+    return db_analysis.scalar_one_or_more()
+
+
+def store_analysis(db: Session, analysis: str, document_id: UUID, user_id: UUID):
+    analysis = Analysis(
+        document_id = document_id,
+        user_id = user_id,
+        content = analysis
+    )
+    
+    db.add(analysis)
+    db.commit()
+    db.refresh(analysis)

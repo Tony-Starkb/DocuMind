@@ -8,7 +8,7 @@ import os
 from langchain_google_genai import ChatGoogleGenerativeAI
 from langchain_huggingface import HuggingFaceEmbeddings
 from langchain_community.vectorstores import Chroma
-from langchain.schema import SystemMessage, HumanMessage
+from database.schemas import SystemMessage, HumanMessage
 
 
 # ── SYSTEM PROMPT ────────────────────────────────────────────────

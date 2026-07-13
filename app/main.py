@@ -11,6 +11,8 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from routers.documents import router as document_router
 from routers.auth import router as auth_router
+from routers.analysis import router as analysis_router
+from routers.chat import router as chat_router
 
 documind = FastAPI(
     title="DocuMind",
@@ -39,5 +41,7 @@ async def root():
 
 documind.include_router(document_router)
 documind.include_router(auth_router)
+documind.include_router(analysis_router)
+documind.include_router(chat_router)
 
 

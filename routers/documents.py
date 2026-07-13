@@ -25,7 +25,7 @@ async def upload_file(
     background_tasks: BackgroundTasks,
     file: UploadFile = File(...),
     db: Session = Depends(get_db),
-    current_user = Depends(get_current_user)  # uncomment when auth is ready
+    current_user = Depends(get_current_user) 
 ):
     """
     Upload a document for analysis.
@@ -110,7 +110,7 @@ def get_document_status(
     Frontend calls this every 3 seconds on the processing screen.
     Returns: pending / processing / complete / failed
     """
-    document = crud.get_document_by_id(db, document_id=document_id)
+    document = crud.get_document_by_id(db, document_id=document_id, user_id=current_user.id)
 
     if document is None:
         raise HTTPException(status_code=404, detail="Document not found")

@@ -44,13 +44,16 @@ def analysis(db: Session = Depends(get_db), document_id: str = None, current_use
             detail = f"Vector store for document with ID {document_id} not found."
         )
     
-    past_analysis = crud.get_analysis_record(db, document_id = document_id, user_id = current_user.id)
+    past_analysis = crud.get_analysis_record(db, document_id=document_id, user_id=current_user.id)
     if past_analysis is not None:
-        return schemas.AnalysisReport(complete_analysis=past_analysis, chat_id=chat.id)
+        return schemas.AnalysisReport(complete_analysis=past_analysis.content, chat_id=chat.id)
         
     # Run the analysis engine
     complete_analysis = run_document_analysis(vector_store.collection_name)
     
-    crud.store_analysis(db, document_id=document_id, user_id=current_user.id, analysis = complete_analysis)
+    crud.store_analysis(db, document_id=document_id, user_id=current_user.id, analysis=complete_analysis["raw_analysis"])
     
-    return schemas.AnalysisReport(complete_analysis=complete_analysis, chat_id=chat.id)
+    return schemas.AnalysisReport(
+        complete_analysis=complete_analysis["raw_analysis"],
+        chat_id=chat.id
+    )

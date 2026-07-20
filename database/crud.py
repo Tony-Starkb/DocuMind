@@ -1,7 +1,7 @@
 from sqlalchemy.orm import Session
 from sqlalchemy import select, func, update
-from database.models import Document, User, VectorStore, RefreshToken, PasswordRefresh, Chat, ChatMessage
-from database.schemas import DocumentCreate, VectorStoreCreate, CreateChat, Analysis
+from database.models import Document, User, VectorStore, RefreshToken, PasswordRefresh, Chat, ChatMessage, Analysis
+from database.schemas import DocumentCreate, VectorStoreCreate, CreateChat
 from datetime import datetime, timezone
 from uuid import UUID  
 
@@ -246,18 +246,17 @@ def get_chat_messages(db: Session, chat_id: UUID) -> list[ChatMessage]:
 
 
 def get_analysis_record(db: Session, document_id: UUID, user_id: UUID):
-    
-    db_analysis = db.execute(
+    result = db.execute(
         select(Analysis)
         .where(Analysis.document_id == document_id)
         .where(Analysis.user_id == user_id)
+        .order_by(Analysis.created_at.desc())
     )
-    
-    return db_analysis.scalar_one_or_more()
+    return result.scalar_one_or_none()
 
 
 def store_analysis(db: Session, analysis: str, document_id: UUID, user_id: UUID):
-    analysis = Analysis(
+    db_analysis = Analysis(
         document_id = document_id,
         user_id = user_id,
         content = analysis

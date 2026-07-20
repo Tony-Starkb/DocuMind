@@ -3,6 +3,16 @@ from enum import Enum
 from typing import Optional
 from uuid import UUID
 from pydantic import BaseModel, Field, EmailStr
+from langchain_core.messages import HumanMessage as LangChainHumanMessage
+from langchain_core.messages import SystemMessage as LangChainSystemMessage
+
+
+class SystemMessage(LangChainSystemMessage):
+    """System instruction sent to the LLM to define its role and behavior."""
+
+
+class HumanMessage(LangChainHumanMessage):
+    """User-facing prompt content sent to the LLM for analysis or chat tasks."""
 
 
 # ── DOCUMENT SCHEMAS ────────────────────────────────────────────

@@ -75,9 +75,7 @@ def send_password_reset_email(to_email: str, token: str):
 )
 def sign_up(user_in: UserCreate, db: Session = Depends(get_db)):
     email = user_in.email.lower().strip()
-    db_user = get_user_by_email(db, email)
-    
-    if db_user:
+    if db_user := get_user_by_email(db, email):
         raise HTTPException(
             detail="User already exist",
             status_code=409
@@ -93,9 +91,8 @@ def sign_up(user_in: UserCreate, db: Session = Depends(get_db)):
         "full_name": user_in.full_name,
         "org_name": user_in.org_name,
     }
-    user = create_user(db, new_user)
     
-    return user
+    return create_user(db, new_user)
 
 
 @router.post(
@@ -115,10 +112,10 @@ def user_login(
     access_token_expire = timedelta(minutes=int(ACCESS_TOKEN_EXPIRE_MINUTES))
     access_token = create_token(
         payload={
-            "sub": authenticated_user.id,
+            "sub": str(authenticated_user.id),
             "email": authenticated_user.email,
             "type": "access",
-            "created_at": datetime.now(timezone.utc)
+            "created_at": int(datetime.now(timezone.utc).timestamp()),
         },
         expire_time = access_token_expire
     )
@@ -126,9 +123,9 @@ def user_login(
     refresh_token_expire = timedelta(days=int(REFRESH_TOKEN_EXPIRE_DAYS))
     refresh_token = create_token(
         payload={
-            "sub": authenticated_user.id,
+            "sub": str(authenticated_user.id),
             "type": "refresh",
-            "created_at": datetime.now(timezone.utc)
+            "created_at": int(datetime.now(timezone.utc).timestamp()),
         },
         expire_time = refresh_token_expire
     )
@@ -215,10 +212,10 @@ def renew_refresh_token(
     access_token_expire = timedelta(minutes=int(ACCESS_TOKEN_EXPIRE_MINUTES))
     access_token = create_token(
         payload={
-            "sub": user.id,
+            "sub": str(user.id),
             "email": user.email,
             "type": "access",
-            "created_at": datetime.now(timezone.utc)
+            "created_at": int(datetime.now(timezone.utc).timestamp()),
         },
         expire_time = access_token_expire
     )
@@ -226,9 +223,9 @@ def renew_refresh_token(
     refresh_token_expire = timedelta(days=int(REFRESH_TOKEN_EXPIRE_DAYS))
     refresh_token = create_token(
         payload={
-            "sub": user.id,
+            "sub": str(user.id),
             "type": "refresh",
-            "created_at": datetime.now(timezone.utc)
+            "created_at": int(datetime.now(timezone.utc).timestamp()),
         },
         expire_time = refresh_token_expire
     )
@@ -322,10 +319,10 @@ def forgot_password(
     password_token_expire = timedelta(minutes=int(PASSWORD_TOKEN_EXPIRE_MINUTES))
     password_token = create_token(
         payload={
-            "sub": user.id,
+            "sub": str(user.id),
             "email": user.email,
             "type": "access",
-            "created_at": datetime.now(timezone.utc)
+            "created_at": int(datetime.now(timezone.utc).timestamp()),
         },
         expire_time = password_token_expire
     )

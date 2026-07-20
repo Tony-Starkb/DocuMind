@@ -12,7 +12,7 @@ from database.crud import get_user_by_email, get_user_by_id
 from database.database import get_db
 from helpers.password_hashing import validate_password_hash
 from datetime import timedelta, datetime, timezone
-import jwt
+from jose import jwt
 import os
 from dotenv import load_dotenv
 
@@ -46,10 +46,10 @@ def create_token(payload: dict, expire_time: timedelta | None = None):
     to_encode = payload.copy()
     
     expire = datetime.now(timezone.utc) + expire_time
-    to_encode.update({"exp": expire})
+    to_encode["exp"] = int(expire.timestamp())
 
-    jwt_token = jwt.encode(to_encode, SECRET_KEY, algorithm=ALGORITHM)
-    return jwt_token
+    return jwt.encode(to_encode, SECRET_KEY, algorithm=ALGORITHM)
+    
 
 
 def get_current_user(token: str = Depends(OAuth2PasswordBearer(tokenUrl="/auth/login")), db: Session = Depends(get_db)):

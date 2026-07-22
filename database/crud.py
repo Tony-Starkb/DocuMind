@@ -1,6 +1,6 @@
 from sqlalchemy.orm import Session
 from sqlalchemy import select, func, update
-from database.models import Document, User, VectorStore, RefreshToken, PasswordRefresh, Chat, ChatMessage, Analysis
+from database.models import Document, User, VectorStore, RefreshToken, PasswordRefresh, Chat, ChatMessage, Analysis, BillingPlan
 from database.schemas import DocumentCreate, VectorStoreCreate, CreateChat
 from datetime import datetime, timezone
 from uuid import UUID  
@@ -67,7 +67,7 @@ def update_document_status(
     if page_count is not None:
         document.page_count = page_count
 
-    if status in ["complete", "failed"]:
+    if status in {"complete", "failed"}:
         document.processed_at = datetime.now(timezone.utc)
 
     db.commit()
@@ -212,7 +212,7 @@ def create_chat(db: Session, document_id: UUID, user_id: UUID) -> Chat:
     chat = Chat(
         document_id=document_id,
         user_id=user_id,
-        title=f"Analysis Session"
+        title="Analysis Session"
     )
     db.add(chat)
     db.commit()
@@ -265,3 +265,14 @@ def store_analysis(db: Session, analysis: str, document_id: UUID, user_id: UUID)
     db.add(analysis)
     db.commit()
     db.refresh(analysis)
+    
+    
+    
+# ── BILLING ────────────────────────────────────────────────────
+
+def get_plans(db: Session):
+    result = db.execute(
+        select(BillingPlan).where(BillingPlan.is_active == True)
+    )
+    
+    return result.scalars().all()

@@ -148,3 +148,15 @@ class Analysis(BaseModel):
     document_id: UUID
     user_id: UUID
     content: str
+    
+    
+    
+# ── BILLING SCHEMAS ────────────────────────────────────────────
+
+class BillingPlans(BaseModel):
+    billing_id: str
+    plan_name: str
+    plan_price: int
+    docs: int
+    
+    

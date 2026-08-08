@@ -1,104 +1,59 @@
 # DocuMind
 
-**AI-powered document analysis for Indian Chartered Accountants.**
+**AI document analysis for Indian Chartered Accountants.**
 
-DocuMind reads bank statements, GST returns, and financial documents, then automatically flags anomalies — cash transactions above legal thresholds, TDS-applicable payments, GST input credit risks, structuring patterns, and related-party transactions — with exact page-level citations for every finding.
-
-Built to reduce the hours CAs spend manually scanning client documents, while staying strictly grounded in what the document actually says — no guessing, no hallucinated numbers.
+DocuMind helps CAs process bank statements, GST returns, invoices, and financial documents by extracting text, applying deterministic compliance rules, storing embeddings in ChromaDB, and offering follow-up chat and export capabilities.
 
 ---
 
-## Why This Exists
+## What It Does Today
 
-CAs in India spend significant time manually reviewing client bank statements and financial records, looking for:
-
-- Cash transactions above ₹2,50,000 (Section 269ST risk)
-- TDS-applicable payments (Sections 194C, 194J, 194I)
-- Payments to GST-unregistered vendors (Input Tax Credit risk)
-- Round-figure and structuring patterns
-- Related-party transactions
-- Foreign currency transactions (FEMA relevance)
-
-This is slow, repetitive, and error-prone work. DocuMind automates the first pass — flagging what needs attention so the CA can focus on verification, not searching.
-
----
-
-## How It Works
-
-```
-Upload Document
-      ↓
-Detect file type (text PDF / scanned PDF / image)
-      ↓
-Extract text (PyPDFLoader) or OCR (Tesseract)
-      ↓
-Chunk text → Generate embeddings → Store in ChromaDB
-      ↓
-Run 6 parallel retrieval queries for full document coverage
-      ↓
-LLM analysis (temperature=0) against Indian tax law rules
-      ↓
-Structured findings — every claim backed by a page citation
-      ↓
-CA can ask follow-up questions — answers stay grounded
-in the same document content
-```
+- Uploads text PDFs, scanned PDFs, JPG, and PNG files
+- Detects scanned vs text documents and applies OCR when needed
+- Extracts the full document text as the single source of truth
+- Runs deterministic rule-based findings on the raw text
+- Creates ChromaDB vector stores for retrieval-based follow-up analysis
+- Provides authenticated endpoints for documents, analysis, chat, billing, and export
 
 ---
 
 ## Core Design Principles
 
-**1. Citation or it doesn't exist.**
-Every finding must reference its exact location in the document (`[Page X]`). If the system cannot cite a source, the finding is dropped — not included.
-
-**2. No fabricated numbers.**
-Amounts, dates, and names are only reported if they appear verbatim in the document. Nothing is rounded, estimated, or inferred.
-
-**3. Uncertainty over guessing.**
-Ambiguous transactions are marked `"Requires CA verification"` rather than the model making a determination it isn't qualified to make.
-
-**4. Deterministic output.**
-The LLM runs at `temperature=0` for analysis — consistency and accuracy matter more than creative variation when the output affects financial decisions.
+- **Grounded in document text.** All analysis is derived from the extracted document content, not from external knowledge.
+- **Deterministic status flow.** Documents move through `pending → processing → complete / failed`.
+- **Separation of concerns.** Text extraction, rule analysis, embedding, and retrieval are distinct pipeline stages.
+- **User-owned documents.** All document, chat, and analysis access is guarded by JWT-based auth.
 
 ---
 
-## Features
+## Current Capabilities
 
-### 📄 Universal Document Processing
-- Automatically detects text-based PDFs vs. scanned PDFs vs. images
-- Text PDFs parsed directly via `PyPDFLoader`
-- Scanned PDFs and images processed through Tesseract OCR
-- Both paths converge into the same chunk format — consistent downstream processing
+### Document Upload and Processing
+- Saves uploads to `upload-pdf/`
+- Background processing uses `helpers/file_precessing.py`
+- Text-based PDFs use `PyPDFLoader`
+- Scanned PDFs and images use `pytesseract` OCR
+- Both extraction paths produce the same unified raw text
+- The same text is used for deterministic findings and Chroma embeddings
 
-### 🧠 RAG-Based Analysis Engine
-- Documents embedded using `sentence-transformers/all-MiniLM-L6-v2`
-- Stored in ChromaDB with per-document collections
-- 6 independent retrieval queries run per document (cash transactions, vendor payments, related-party transactions, foreign currency, duplicates, structuring patterns) for broad coverage instead of a single narrow search
-- Results deduplicated before analysis
+### Analysis and Chat
+- `/analysis/{document_id}` returns the document analysis when processing is complete
+- `/chat/{chat_id}` sends follow-up questions and returns grounded answers
+- Chat preserves conversation history and validates user ownership
 
-### ⚖️ Built on Real Indian Tax Law
-The analysis engine checks specifically for:
+### Auth and User Flow
+- Signup and login
+- Access token via JWT
+- Refresh tokens stored in PostgreSQL and delivered via HTTP-only cookie
+- Logout revokes refresh token
+- Password reset via email token flow
 
-| Category | Rule Reference |
-|---|---|
-| Large cash transactions | Section 269ST (₹2,50,000 threshold) |
-| Professional fee TDS | Section 194J |
-| Contractor payment TDS | Section 194C |
-| Rent TDS | Section 194I |
-| Foreign transactions | FEMA |
-| GST input credit risk | Unregistered vendor detection |
+### Billing and Subscription Read Paths
+- Active plans available at `/billing/plans`
+- Current user subscription at `/billing/subscription`
 
-### 💬 Document-Grounded Chat
-After the automated analysis, CAs can ask natural-language follow-up questions. Every answer is restricted to the uploaded document's content, returned with supporting evidence and citations — never general knowledge.
-
-### 🔄 Asynchronous Processing Pipeline
-Uploads return immediately with a `document_id`. Processing (OCR → chunking → embedding → vector store creation) runs as a background task, with status tracked in PostgreSQL at every stage:
-
-```
-pending → processing → complete / failed
-```
-
-Frontend polls `/documents/{id}/status` to track progress.
+### Export
+- Export completed analysis as PDF from `/extract/{document_id}`
 
 ---
 
@@ -106,14 +61,14 @@ Frontend polls `/documents/{id}/status` to track progress.
 
 | Layer | Technology |
 |---|---|
-| API Framework | FastAPI |
+| API | FastAPI |
 | Database | PostgreSQL + SQLAlchemy + Alembic |
 | Vector Store | ChromaDB |
-| Embeddings | sentence-transformers (all-MiniLM-L6-v2) |
-| LLM | Google Gemini 1.5 Flash (via LangChain) |
-| OCR | Tesseract + PyMuPDF |
-| PDF Parsing | PyPDFLoader |
-| Containerization | Docker (PostgreSQL service) |
+| Embeddings | sentence-transformers/all-MiniLM-L6-v2 |
+| LLM | Groq via `langchain-groq` |
+| OCR | Tesseract via `pytesseract` |
+| PDF parsing | PyPDFLoader |
+| Container | Docker Compose |
 
 ---
 
@@ -121,34 +76,36 @@ Frontend polls `/documents/{id}/status` to track progress.
 
 ```
 DocuMind/
-│
 ├── app/
-│   └── main.py                  # FastAPI app entry point, CORS, router registration
-│
+│   └── main.py
 ├── core/
-│   ├── analysis_engine.py       # CA analysis prompts, RAG retrieval, LLM calls
-│   └── chunking.py              # PDF/OCR text extraction, chunking, vector store creation
-│
+│   ├── analysis_engine.py
+│   ├── before_analysis.py
+│   └── chunking.py
 ├── routers/
-│   ├── auth.py                  # Authentication routes
-│   └── documents.py             # Upload, status polling, document listing
-│
+│   ├── auth.py
+│   ├── billing.py
+│   ├── chat.py
+│   ├── documents.py
+│   ├── extract.py
+│   └── analysis.py
 ├── database/
-│   ├── models.py                # SQLAlchemy models (User, Document, VectorStore, Chat, BillingPlan)
-│   ├── schemas.py                # Pydantic schemas
-│   ├── crud.py                   # Database operations
-│   └── database.py               # DB session and engine setup
-│
+│   ├── database.py
+│   ├── crud.py
+│   ├── models.py
+│   └── schemas.py
 ├── helpers/
-│   ├── file_precessing.py       # Background processing pipeline orchestration
-│   ├── pdf_type.py              # Scanned vs. text PDF detection
 │   ├── dependencies.py
-│   └── user_input_validation.py
-│
-├── alembic/                      # Database migrations
-├── docker-compose.yml            # PostgreSQL container setup
-├── pyproject.toml                # Project dependencies
-└── .env                          # Environment variables (not committed)
+│   ├── file_precessing.py
+│   ├── password_hashing.py
+│   ├── pdf_export.py
+│   ├── pdf_type.py
+│   └── validation.py
+├── alembic/
+├── docker-compose.yml
+├── pyproject.toml
+├── requirements.txt
+└── .env
 ```
 
 ---
@@ -158,11 +115,59 @@ DocuMind/
 | Table | Purpose |
 |---|---|
 | `users` | CA accounts |
-| `documents` | Uploaded files with processing status |
+| `documents` | Uploaded files and processing status |
 | `vector_stores` | ChromaDB collection metadata per document |
-| `chats` | Conversation threads per document |
-| `chat_messages` | Individual messages with citations (JSONB) |
-| `billing_plans` | Subscription tiers — built in from day one |
+| `chats` | Follow-up chat sessions per document |
+| `chat_messages` | Chat transcripts and citations |
+| `billing_plans` | Active subscription plans |
+| `user_subscriptions` | User plan subscriptions and usage |
+| `analysis` | Persisted full analysis reports |
+| `findings` | Rule-engine findings stored per document |
+| `refresh_token` | Persisted refresh tokens |
+| `password_refresh` | Password reset tokens |
+
+---
+
+## API Endpoints
+
+| Method | Endpoint | Description |
+|---|---|---|
+| POST | `/auth/sign-up` | Register a new user |
+| POST | `/auth/login` | Authenticate and receive access token |
+| PUT | `/auth/refresh` | Refresh access token using refresh token cookie |
+| POST | `/auth/logout` | Revoke refresh token |
+| POST | `/auth/forgot-password` | Send password reset email |
+| POST | `/auth/reset-password` | Reset password with token |
+| POST | `/documents/upload` | Upload a document for analysis |
+| GET | `/documents/` | List current user documents |
+| GET | `/documents/{document_id}/status` | Get processing status |
+| GET | `/analysis/{document_id}` | Retrieve document analysis report |
+| GET | `/extract/{document_id}` | Download analysis as PDF |
+| POST | `/chat/{chat_id}` | Ask a follow-up question |
+| GET | `/chat/{chat_id}` | Get chat history |
+| GET | `/billing/plans` | List active billing plans |
+| GET | `/billing/subscription` | Get current subscription status |
+
+---
+
+## Environment Variables
+
+Required:
+
+- `DATABASE_URL`
+- `SECRET_KEY`
+- `ALGORITHM`
+- `ACCESS_TOKEN_EXPIRE_MINUTES`
+- `REFRESH_TOKEN_EXPIRE_DAYS`
+- `PASSWORD_TOKEN_EXPIRE_MINUTES`
+- `EMAIL_USER`
+- `EMAIL_PASS`
+- `SMTP_SERVER`
+- `SMTP_PORT`
+
+Optional:
+
+- `CHROMA_PERSIST_DIR` (default: `./chroma_store`)
 
 ---
 
@@ -184,67 +189,57 @@ docker-compose up -d
 
 ### 3. Configure environment variables
 
-Create a `.env` file:
+Create a `.env` file at the repo root:
 
-```
+```bash
 DATABASE_URL=postgresql://documind:documind@localhost:5432/documind
-GOOGLE_API_KEY=your_gemini_api_key
+SECRET_KEY=your_secret_key
+ALGORITHM=HS256
+ACCESS_TOKEN_EXPIRE_MINUTES=15
+REFRESH_TOKEN_EXPIRE_DAYS=7
+PASSWORD_TOKEN_EXPIRE_MINUTES=30
+EMAIL_USER=you@example.com
+EMAIL_PASS=your-email-password
+SMTP_SERVER=smtp.example.com
+SMTP_PORT=465
 CHROMA_PERSIST_DIR=./chroma_store
 ```
 
-### 4. Run database migrations
+### 4. Install Tesseract OCR
+
+**Windows:** install Tesseract and ensure `pytesseract` can access the executable.
+
+**Linux:**
+
+```bash
+sudo apt install tesseract-ocr
+```
+
+### 5. Run database migrations
 
 ```bash
 alembic upgrade head
 ```
 
-### 5. Install Tesseract OCR
-
-**Windows:** Download from [UB-Mannheim Tesseract](https://github.com/UB-Mannheim/tesseract/wiki) and ensure the path matches `helpers/pdf_type.py`
-
-**Linux:**
-```bash
-sudo apt install tesseract-ocr
-```
-
-### 6. Run the server
+### 6. Start the API server
 
 ```bash
-uvicorn app.main:app --reload
+uvicorn app.main:documind --reload
 ```
 
-API available at `http://localhost:8000` — interactive docs at `http://localhost:8000/docs`
+Open `http://localhost:8000/docs` for interactive API docs.
 
 ---
 
-## API Endpoints
+## Notes
 
-| Method | Endpoint | Description |
-|---|---|---|
-| `POST` | `/documents/upload` | Upload a document for analysis |
-| `GET` | `/documents/` | List all documents for the user |
-| `GET` | `/documents/{document_id}/status` | Poll processing status |
-
-> More endpoints (chat, analysis retrieval, auth) are under active development.
-
----
-
-## Roadmap
-
-- [x] Document upload and background processing pipeline
-- [x] OCR fallback for scanned documents
-- [x] RAG-based CA analysis engine with citation enforcement
-- [x] Document-grounded follow-up chat
-- [ ] User authentication and session management
-- [ ] Frontend dashboard
-- [ ] Billing and subscription integration
-- [ ] Multi-document comparison
-- [ ] Export analysis reports as PDF
-
-**Target: First version launch — July 21, 2026**
+- Uploads are saved under `upload-pdf/`.
+- Processing first extracts full text, then runs deterministic rules and creates Chroma embeddings from the same raw text.
+- The analysis endpoint persists results in the `analysis` table.
+- Refresh tokens and password reset tokens are stored in PostgreSQL.
 
 ---
 
 ## Status
 
-This is an early-stage product under active development, built to solve a real workflow problem for Indian CAs. Not yet production-deployed.
+The backend API is implemented and the core document ingestion pipeline is active. Auth, billing read endpoints, chat, analysis retrieval, and PDF export are available. UI and deeper subscription enforcement remain in progress.

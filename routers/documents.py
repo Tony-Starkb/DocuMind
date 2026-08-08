@@ -74,8 +74,7 @@ async def upload_file(
     background_tasks.add_task(
         process_file,
         file_path=file_path,
-        document_id=str(document.id),
-        db=db
+        document_id=str(document.id)
     )
 
     return schemas.UploadResponse(

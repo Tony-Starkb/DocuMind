@@ -102,12 +102,12 @@ def sign_up(user_in: UserCreate, db: Session = Depends(get_db)):
 )
 
 def user_login(
-    user: LoginInput,
     response: Response,
     db: Session = Depends(get_db),
+    form_data: OAuth2PasswordRequestForm = Depends()
 ) -> TokenResponse:
     
-    authenticated_user = authenticate_user(user.email, user.password, db)
+    authenticated_user = authenticate_user(form_data.username, form_data.password, db)
     
     access_token_expire = timedelta(minutes=int(ACCESS_TOKEN_EXPIRE_MINUTES))
     access_token = create_token(

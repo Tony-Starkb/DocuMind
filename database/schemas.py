@@ -44,8 +44,8 @@ class DocumentStatusUpdate(BaseModel):
     is_scanned: Optional[bool] = None
     page_count: Optional[int] = None
     processed_at: Optional[datetime] = None
-
-
+    
+    
 class AllDocumentsReturn(BaseModel):
     """Used for dashboard list — minimal fields."""
     id: UUID
@@ -159,4 +159,11 @@ class BillingPlans(BaseModel):
     plan_price: int
     docs: int
     
-    
+
+class UserSubscription(BaseModel):
+    plan_name: str
+    status: str
+    docs_used: int
+    end_date: Optional[datetime] = None
+
+    model_config = {"from_attributes": True}

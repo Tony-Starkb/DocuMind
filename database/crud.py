@@ -1,7 +1,7 @@
 from sqlalchemy.orm import Session
 from sqlalchemy import select, func, update
-from database.models import Document, User, VectorStore, RefreshToken, PasswordRefresh, Chat, ChatMessage, Analysis, BillingPlan
-from database.schemas import DocumentCreate, VectorStoreCreate, CreateChat
+from database.models import Document, User, VectorStore, RefreshToken, PasswordRefresh, Chat, ChatMessage, Analysis, BillingPlan, UserSubscription, Findings
+from database.schemas import DocumentCreate, VectorStoreCreate, CreateChat, UserSubscription as US
 from datetime import datetime, timezone
 from uuid import UUID  
 
@@ -257,14 +257,15 @@ def get_analysis_record(db: Session, document_id: UUID, user_id: UUID):
 
 def store_analysis(db: Session, analysis: str, document_id: UUID, user_id: UUID):
     db_analysis = Analysis(
-        document_id = document_id,
-        user_id = user_id,
-        content = analysis
+        document_id=document_id,
+        user_id=user_id,
+        content=analysis
     )
-    
-    db.add(analysis)
+
+    db.add(db_analysis)
     db.commit()
-    db.refresh(analysis)
+    db.refresh(db_analysis)
+    return db_analysis
     
     
     
@@ -276,3 +277,60 @@ def get_plans(db: Session):
     )
     
     return result.scalars().all()
+
+
+def get_user_subscription(db: Session, user_id: str) -> dict | None:
+    result = db.execute(
+        select(UserSubscription, BillingPlan)
+        .join(BillingPlan, UserSubscription.plan_id == BillingPlan.id)
+        .where(UserSubscription.user_id == user_id)
+    )
+
+    row = result.one_or_none()
+    if row is None:
+        return None
+
+    subscription, plan = row
+    return {
+        "plan_name": plan.name,
+        "status": subscription.status,
+        "docs_used": subscription.docs_used_this_month,
+        "end_date": subscription.current_period_end,
+    }
+    
+    
+def save_findings(db: Session, findings: list[dict], document_id: str) -> None:
+    """
+    Save findings from rule engine to the database.
+    Each finding is a dict with keys: rule_name, severity, description, evidence, page, row, details.
+    """
+    for finding in findings:
+        db_finding = Findings(
+            document_id=document_id,
+            rule_name=finding.get("rule_name"),
+            severity=finding.get("severity"),
+            description=finding.get("description"),
+            evidence=finding.get("evidence"),
+            page=finding.get("page"),
+            row=finding.get("row"),
+            details=finding.get("details")
+        )
+        db.add(db_finding)
+    
+    db.commit()
+
+def get_before_llm_analysis(db: Session, document_id: str) -> dict:
+    
+    db_analysis = db.execute(
+        select(Findings).where(Findings.document_id == document_id)
+    )
+    
+    return {
+        "rule_name": db_analysis.rule_name,
+        "severity": db_analysis.severity,
+        "description": db_analysis.description,
+        "evidence": db_analysis.evidence,
+        "page": db_analysis.page,
+        "row": db_analysis.row,
+        "details": db_analysis.details
+    }

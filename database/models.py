@@ -149,3 +149,19 @@ class Analysis(Base):
     document_id = Column(UUID(as_uuid=True), ForeignKey("documents.id"), nullable=False)
     content = Column(Text, nullable=False)
     created_at = Column(DateTime(timezone=True), server_default=func.now())
+    
+    
+class Findings(Base):
+    __tablename__ = "findings"
+    
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    document_id = Column(UUID(as_uuid=True), ForeignKey("documents.id"), nullable=False)
+    rule_id = Column(String, nullable=False)
+    rule_name = Column(String, nullable=False)
+    severity = Column(String, nullable=False)  # HIGH/MEDIUM/LOW/NORMAL
+    description = Column(Text, nullable=False)
+    evidence = Column(Text, nullable=True)
+    page = Column(Integer, nullable=True)
+    row = Column(Integer, nullable=True)
+    details = Column(JSONB, nullable=False)  #  here the data should be stored in the JSONB format
+    created_at = Column(DateTime(timezone=True), server_default=func.now())

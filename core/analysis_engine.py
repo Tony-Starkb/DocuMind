@@ -5,17 +5,22 @@ This is the actual product — the CA-specific analysis with citations.
 """
 
 import os
-from langchain_google_genai import ChatGoogleGenerativeAI
+from langchain_groq import ChatGroq
 from langchain_huggingface import HuggingFaceEmbeddings
 from langchain_community.vectorstores import Chroma
 from database.schemas import SystemMessage, HumanMessage
+
+
+def get_groq_model_name() -> str:
+    """Return the Groq model name, allowing override via environment."""
+    return os.getenv("GROQ_MODEL_NAME", "llama-3.1-8b-instant")
 
 
 # ── SYSTEM PROMPT ────────────────────────────────────────────────
 # This is the AI's identity and strict rules — never changes at runtime
 
 SYSTEM_PROMPT = """
-You are DocuMind, a specialized AI analyst for Indian Chartered Accountants.
+You are DocuMind, a specialized AI analyst or AI Assistant for Indian Chartered Accountants.
 
 YOUR EXPERTISE:
 - Indian Income Tax Act (1961) — Sections 68, 69, 194A, 194C, 194J, 43B
@@ -283,11 +288,11 @@ def run_document_analysis(collection_name: str) -> dict:
     document_context = format_chunks_for_prompt(all_chunks)
     task_prompt = CA_ANALYSIS_PROMPT.format(document_context=document_context)
 
-    llm = ChatGoogleGenerativeAI(
-        model="gemini-1.5-flash",
+    llm = ChatGroq(
+        model=get_groq_model_name(),
         temperature=0,          # CRITICAL — eliminates randomness and hallucinations
-        google_api_key=os.getenv("GOOGLE_API_KEY"),
-        max_output_tokens=8192
+        groq_api_key=os.getenv("GROQ_API_KEY"),
+        max_tokens=8192
     )
 
     messages = [
@@ -346,11 +351,11 @@ def answer_followup_question(
         user_question=user_question
     )
 
-    llm = ChatGoogleGenerativeAI(
-        model="gemini-1.5-flash",
+    llm = ChatGroq(
+        model=get_groq_model_name(),
         temperature=0,
-        google_api_key=os.getenv("GOOGLE_API_KEY"),
-        max_output_tokens=4096
+        groq_api_key=os.getenv("GROQ_API_KEY"),
+        max_tokens=4096
     )
 
     messages = [

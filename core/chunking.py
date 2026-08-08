@@ -9,13 +9,19 @@ import io
 import os
 
 
-def text_pdf_to_chunks(path):
-    """Convert a text-based PDF to chunks."""
+def extract_text_from_pdf(path: str) -> tuple:
+    """
+    Extract the COMPLETE raw text of a text-based PDF — no chunking here.
+    This is the single source of truth that both the rule engine and the
+    chunking/embedding step are built from.
+
+    Returns:
+        (full_text: str, page_count: int)
+    """
     loader = PyPDFLoader(path)
-    docs = loader.load()
-    text_splitter = RecursiveCharacterTextSplitter(chunk_size=1000, chunk_overlap=200)
-    chunks = text_splitter.split_documents(docs)
-    return chunks  # returns List[Document]
+    docs = loader.load()  # one Document per PDF page, page metadata attached
+    full_text = "\n".join(doc.page_content for doc in docs)
+    return full_text, len(docs)
 
 
 def images_to_text_list(image_list: list):
@@ -33,16 +39,31 @@ def images_to_text_list(image_list: list):
     return text  # returns List[str]
 
 
-def images_text_to_chunks(text_list: list):
-    """Convert OCR text strings to LangChain Document chunks."""
+def extract_text_from_images(image_list: list) -> tuple:
+    """
+    OCR every page/image and join into ONE complete raw text block — no
+    chunking here. Same role as extract_text_from_pdf() but for the
+    scanned-PDF / image-upload path.
+
+    Returns:
+        (full_text: str, page_count: int)
+    """
+    text_list = images_to_text_list(image_list)
+    full_text = "\n".join(text_list)
+    return full_text, len(image_list)
+
+
+def chunk_text(text: str) -> list:
+    """
+    Split a complete raw text block into overlapping LangChain Document
+    chunks, ready for embedding into ChromaDB. This is deliberately the
+    ONLY place chunking happens now — both the typed-PDF path and the
+    OCR path extract full text first (see above), then both call this
+    same function.
+    """
     text_splitter = RecursiveCharacterTextSplitter(chunk_size=1000, chunk_overlap=200)
-    all_chunks = []
-    for i, text in enumerate(text_list):
-        # Wrap each split into a Document so everything downstream is consistent
-        splits = text_splitter.split_text(text)
-        for split in splits:
-            all_chunks.append(Document(page_content=split, metadata={"page": i}))
-    return all_chunks  # returns List[Document] — same type as text_pdf_to_chunks
+    splits = text_splitter.split_text(text)
+    return [Document(page_content=split, metadata={}) for split in splits]
 
 
 def get_embedding_model():

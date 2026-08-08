@@ -21,7 +21,7 @@ router = APIRouter(prefix="/billing", tags=["Billing"])
 
 
 
-@router.get("/plans", response_model=list[schemas.BillingPlans], status_code = status.HTTP_200_OK)
+@router.get("/plans", response_model=List[schemas.BillingPlans], status_code = status.HTTP_200_OK)
 def get_billing_plans(
     db: Session = Depends(get_db),
 ):
@@ -40,3 +40,15 @@ def get_billing_plans(
         }
         for plan in billing_plans
     ]
+    
+    
+    
+@router.get("/subscription", status_code=status.HTTP_200_OK, response_model=schemas.UserSubscription)
+def user_subscription(
+    db: Session = Depends(get_db),
+    current_user = Depends(get_current_user),
+):
+    subscription = crud.get_user_subscription(db, current_user.id)
+    if not subscription:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Subscription not found")
+    return subscription

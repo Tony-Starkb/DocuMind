@@ -11,3 +11,8 @@ wheels/
 .env
 .alembic/
 alembic.ini
+
+
+# Document files and folders
+upload-pdf
+chroma_store

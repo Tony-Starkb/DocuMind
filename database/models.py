@@ -32,6 +32,7 @@ class Document(Base):
     page_count = Column(Integer, nullable=True)
     uploaded_at = Column(DateTime(timezone=True), server_default=func.now())
     processed_at = Column(DateTime(timezone=True), nullable=True)
+    extracted_text = Column(Text, nullable=True)  # complete raw text — reused by the background summary call
 
 
 class VectorStore(Base):
@@ -164,4 +165,5 @@ class Findings(Base):
     page = Column(Integer, nullable=True)
     row = Column(Integer, nullable=True)
     details = Column(JSONB, nullable=False)  #  here the data should be stored in the JSONB format
+    explanation = Column(Text, nullable=True)  # cached LLM reasoning — set on first "explain" click, reused after
     created_at = Column(DateTime(timezone=True), server_default=func.now())

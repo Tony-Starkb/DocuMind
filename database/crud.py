@@ -302,35 +302,73 @@ def get_user_subscription(db: Session, user_id: str) -> dict | None:
 def save_findings(db: Session, findings: list[dict], document_id: str) -> None:
     """
     Save findings from rule engine to the database.
-    Each finding is a dict with keys: rule_name, severity, description, evidence, page, row, details.
+    Each finding is a dict with keys: rule_id, rule_name, severity, description, evidence, page, row, details.
     """
     for finding in findings:
         db_finding = Findings(
             document_id=document_id,
+            rule_id=finding.get("rule_id"),
             rule_name=finding.get("rule_name"),
             severity=finding.get("severity"),
             description=finding.get("description"),
             evidence=finding.get("evidence"),
             page=finding.get("page"),
             row=finding.get("row"),
-            details=finding.get("details")
+            details=finding.get("details") or {}
         )
         db.add(db_finding)
-    
+
     db.commit()
 
-def get_before_llm_analysis(db: Session, document_id: str) -> dict:
-    
-    db_analysis = db.execute(
-        select(Findings).where(Findings.document_id == document_id)
+
+def get_findings_by_document(db: Session, document_id: UUID) -> list[Findings]:
+    """
+    Fetch every rule-engine finding for a document. Used to render the
+    findings dashboard instantly, without waiting on any LLM call.
+    """
+    result = db.execute(
+        select(Findings)
+        .where(Findings.document_id == document_id)
+        .order_by(Findings.severity, Findings.created_at)
     )
-    
-    return {
-        "rule_name": db_analysis.rule_name,
-        "severity": db_analysis.severity,
-        "description": db_analysis.description,
-        "evidence": db_analysis.evidence,
-        "page": db_analysis.page,
-        "row": db_analysis.row,
-        "details": db_analysis.details
-    }
+    return result.scalars().all()
+
+
+def get_finding_by_id(db: Session, finding_id: UUID, document_id: UUID = None) -> Findings | None:
+    """
+    Fetch a single finding — used by the "explain this finding" endpoint.
+    Pass document_id too when you need to confirm the finding actually
+    belongs to the document the caller has already verified ownership of.
+    """
+    query = select(Findings).where(Findings.id == finding_id)
+    if document_id is not None:
+        query = query.where(Findings.document_id == document_id)
+    result = db.execute(query)
+    return result.scalar_one_or_none()
+
+
+def save_finding_explanation(db: Session, finding_id: UUID, explanation: str) -> None:
+    """
+    Cache the LLM-generated reasoning for a finding after its first
+    "explain" click, so a repeat click doesn't re-pay for the same call.
+    """
+    db.execute(
+        update(Findings)
+        .where(Findings.id == finding_id)
+        .values(explanation=explanation)
+    )
+    db.commit()
+
+
+def save_extracted_text(db: Session, document_id: UUID, extracted_text: str) -> None:
+    """
+    Persist the complete raw extracted text for a document, so it can be
+    re-read later (e.g. for the background full-document summary call)
+    without re-running OCR/PDF extraction.
+    """
+    db.execute(
+        update(Document)
+        .where(Document.id == document_id)
+        .values(extracted_text=extracted_text)
+    )
+    db.commit()

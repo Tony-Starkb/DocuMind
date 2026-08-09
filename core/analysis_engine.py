@@ -6,6 +6,7 @@ This is the actual product — the CA-specific analysis with citations.
 
 import os
 from langchain_groq import ChatGroq
+from langchain_google_genai import ChatGoogleGenerativeAI
 from langchain_huggingface import HuggingFaceEmbeddings
 from langchain_community.vectorstores import Chroma
 from database.schemas import SystemMessage, HumanMessage
@@ -14,6 +15,11 @@ from database.schemas import SystemMessage, HumanMessage
 def get_groq_model_name() -> str:
     """Return the Groq model name, allowing override via environment."""
     return os.getenv("GROQ_MODEL_NAME", "llama-3.1-8b-instant")
+
+
+def get_gemini_model_name() -> str:
+    """Return the Gemini model name, allowing override via environment."""
+    return os.getenv("GEMINI_MODEL_NAME", "gemini-1.5-flash")
 
 
 # ── SYSTEM PROMPT ────────────────────────────────────────────────
@@ -56,112 +62,57 @@ Never write "approximately" or "around" for financial figures.
 """
 
 
-# ── ANALYSIS PROMPT ──────────────────────────────────────────────
-# The complete task given to the AI for Layer 1 auto-analysis
+# ── DOCUMENT SUMMARY PROMPT ───────────────────────────────────────
+# Used for the background full-document narrative call (Gemini).
+#
+# Detection is NOT this prompt's job anymore — the 20-rule deterministic
+# engine (core/before_analysis.py) already found every clear-cut numeric/
+# keyword finding and saved it to the findings table before this call ever
+# runs. This prompt's only job is a short, plain-English narrative a CA
+# can read in 10 seconds to understand what the document is and what's
+# going on in it, using the COMPLETE document text (not retrieved chunks).
 
-CA_ANALYSIS_PROMPT = """
-DOCUMENT CONTENT FOR ANALYSIS:
+DOCUMENT_SUMMARY_PROMPT = """
+DOCUMENT CONTENT (COMPLETE):
 {document_context}
 
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-ANALYSIS TASK — Indian CA Document Review
+TASK — Document Summary Narrative
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 
-Analyze the document content above and identify ALL of the following.
-For each finding you MUST provide the citation from the section header.
-If a category has no findings, write exactly: "None found in retrieved sections."
+You have the COMPLETE document above. A separate deterministic rule
+engine has already scanned this document for specific numeric and
+keyword patterns (large cash transactions, negative balances, cheque
+bounces, salary patterns, round figures, and more) — that detection
+work is already done elsewhere and is NOT your job here.
 
-━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-SECTION 1 — HIGH RISK (Immediate Attention Required)
-━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+Your job is to read the complete document and produce a short,
+plain-English NARRATIVE SUMMARY a Chartered Accountant can read in
+10 seconds to understand what this document is and what's going on
+in it as a whole.
 
-1A. CASH TRANSACTIONS ABOVE ₹2,50,000 (Section 68 / Section 269ST Risk)
-    List every cash deposit or withdrawal above ₹2,50,000.
-    Format: Date | Amount | Type (deposit/withdrawal) | Citation
+Provide exactly these fields:
 
-1B. ROUND FIGURE TRANSACTIONS ABOVE ₹1,00,000 (Accommodation Entry Risk)
-    Transactions that are exact round numbers (₹5,00,000 / ₹10,00,000 etc.)
-    Format: Date | Amount | Payee or Payer | Citation
+DOCUMENT TYPE: Bank Statement / GST Return / Audit Report / Invoice / Other
+PERIOD COVERED: From [date] to [date] — only if explicitly in the document, else "Not stated"
+ACCOUNT OR ENTITY NAME: Exactly as it appears — do not guess, else "Not stated"
+TOTAL CREDITS: exact ₹amount if visible in the document, else "Not stated"
+TOTAL DEBITS: exact ₹amount if visible in the document, else "Not stated"
+CLOSING BALANCE: exact ₹amount if visible in the document, else "Not stated"
+NARRATIVE: 2-4 sentences in plain English describing the overall shape
+of activity — what kind of account or document this looks like, the
+general transaction pattern, anything notable about the document as a
+whole. This is NOT a list of specific flagged transactions — the
+specific findings are shown to the CA separately, from the rule engine.
 
-1C. PAYMENTS TO UNREGISTERED VENDORS (GST Input Tax Credit Risk)
-    Payments where vendor name appears without any GSTIN reference.
-    Format: Date | Amount | Vendor Name | Citation
-
-1D. RELATED PARTY TRANSACTIONS (Transfer Pricing Risk)
-    Payments to individuals with same surname as account holder.
-    Transactions to entities with similar name to the account entity.
-    Format: Date | Amount | Party Name | Relationship Indicator | Citation
-
-1E. DUPLICATE OR NEAR-DUPLICATE TRANSACTIONS
-    Same amount to same party within 7 days.
-    Format: Date 1 | Date 2 | Amount | Party | Citation 1 | Citation 2
-
-━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-SECTION 2 — MEDIUM RISK (Review Recommended)
-━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-
-2A. WEEKEND OR HOLIDAY TRANSACTIONS ABOVE ₹50,000
-    Transactions on Saturday or Sunday above ₹50,000.
-    Format: Date | Day | Amount | Party | Citation
-
-2B. JUST-BELOW-THRESHOLD TRANSACTIONS (Structuring Pattern)
-    Transactions ending in 999 or 998 (e.g. ₹2,49,999 / ₹49,999).
-    Format: Date | Amount | Party | Citation
-
-2C. FREQUENT SMALL TRANSACTIONS TO SAME PARTY
-    Same party receiving 3 or more transactions in one month,
-    each below ₹50,000 but total exceeding ₹1,50,000.
-    Format: Party Name | Count | Total Amount | Date Range | Citation
-
-2D. UNUSUALLY LARGE SINGLE TRANSACTIONS
-    Any transaction above 20% of the visible monthly total.
-    Format: Date | Amount | Percentage of Total | Party | Citation
-
-━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-SECTION 3 — COMPLIANCE FLAGS (For CA Records)
-━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-
-3A. TDS-APPLICABLE PAYMENTS
-    Professional fees above ₹30,000 (Section 194J)
-    Contractor payments above ₹30,000 (Section 194C)
-    Rent above ₹20,000 per month (Section 194I)
-    Format: Date | Amount | Likely Category | Applicable Section | Citation
-
-3B. FOREIGN CURRENCY OR INTERNATIONAL TRANSACTIONS
-    Any entry mentioning USD, EUR, GBP, or foreign entity names.
-    Format: Date | Amount | Currency | Party | Citation
-
-3C. LOAN OR ADVANCE TRANSACTIONS
-    Credits described as loan received or advance.
-    Debits described as loan repayment or advance given.
-    Format: Date | Amount | Party | Type | Citation
-
-━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-SECTION 4 — DOCUMENT SUMMARY
-━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-
-4A. DOCUMENT TYPE: Bank Statement / GST Return / Audit Report / Invoice / Other
-4B. PERIOD COVERED: From [date] to [date] — only if explicitly in document
-4C. ACCOUNT OR ENTITY NAME: Exactly as it appears — do not guess
-4D. TOTAL CREDITS (if visible): ₹amount | Citation
-4E. TOTAL DEBITS (if visible): ₹amount | Citation
-4F. CLOSING BALANCE (if visible): ₹amount | Citation
-4G. ANOMALY COUNT: High Risk: X | Medium Risk: X | Compliance Flags: X
-4H. OVERALL RISK: LOW / MEDIUM / HIGH — one sentence justification
-
-━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-BEFORE YOU RESPOND — CHECK:
-━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-□ Every finding has a [Page X] citation from the section headers above
-□ Every amount is quoted exactly as it appears in the document
-□ Nothing is inferred or assumed — only what is explicitly in the text
-□ Ambiguous findings are marked "Requires CA verification"
-□ If a section has no findings, it says "None found in retrieved sections"
+Do not invent numbers. Do not individually analyze transactions for
+risk here — only describe the document as a whole.
 """
 
 
 # ── CHAT PROMPT ──────────────────────────────────────────────────
-# Used for Layer 2 follow-up questions
+# Used for Layer 2 follow-up questions (and finding-explain clicks,
+# which are just a synthesized question through this same path)
 
 CHAT_PROMPT = """
 DOCUMENT CONTENT:
@@ -247,52 +198,40 @@ def format_chunks_for_prompt(chunks: list[dict]) -> str:
     return "\n\n".join(formatted)
 
 
-# ── LAYER 1 — AUTO ANALYSIS ──────────────────────────────────────
+# ── LAYER 1 — BACKGROUND DOCUMENT SUMMARY (Gemini) ────────────────
 
-def run_document_analysis(collection_name: str) -> dict:
+def generate_document_summary(full_text: str) -> dict:
     """
-    Run full CA analysis on an uploaded document.
-    Called by background task after vector store is created.
+    Background full-document narrative summary. Runs once per document,
+    triggered when a CA opens the analysis view for the first time.
 
-    Uses 6 different retrieval queries to get broad document coverage.
-    Deduplicates chunks so same content isn't analyzed twice.
+    Sends the COMPLETE extracted document text (not retrieved chunks) to
+    Gemini, since detection is already fully handled by the deterministic
+    rule engine (core/before_analysis.py) and stored in the findings
+    table before this ever runs. This call's only job is the narrative.
+
+    Runs on Gemini rather than Groq specifically because Groq's
+    tokens-per-minute rate limit makes single large-document requests
+    risky; Gemini's context window and rate limits comfortably fit a
+    full bank statement's worth of extracted text in one call.
+
+    Args:
+        full_text: The document's complete extracted text
+                    (Document.extracted_text)
+
+    Returns:
+        dict with the narrative text, or an error
     """
+    if not full_text or not full_text.strip():
+        return {"error": "No text provided for summary.", "summary": None}
 
-    # Multiple queries = better coverage across the full document
-    retrieval_queries = [
-        "cash deposits withdrawals large transactions amounts rupees",
-        "vendor payments professional fees contractor rent supplier",
-        "loan advance related party transactions same name",
-        "foreign currency international USD EUR transactions FEMA",
-        "duplicate transactions same party repeated payments",
-        "round figure suspicious transactions structuring threshold",
-    ]
+    task_prompt = DOCUMENT_SUMMARY_PROMPT.format(document_context=full_text)
 
-    all_chunks = []
-    seen_ids = set()
-
-    for query in retrieval_queries:
-        chunks = retrieve_chunks(collection_name, query, n_results=5)
-        for chunk in chunks:
-            chunk_id = f"{chunk['page']}_{chunk['chunk_index']}"
-            if chunk_id not in seen_ids:
-                all_chunks.append(chunk)
-                seen_ids.add(chunk_id)
-
-    if not all_chunks:
-        return {
-            "error": "No content retrieved from vector store. Document may be empty.",
-            "raw_analysis": None
-        }
-
-    document_context = format_chunks_for_prompt(all_chunks)
-    task_prompt = CA_ANALYSIS_PROMPT.format(document_context=document_context)
-
-    llm = ChatGroq(
-        model=get_groq_model_name(),
+    llm = ChatGoogleGenerativeAI(
+        model=get_gemini_model_name(),
         temperature=0,          # CRITICAL — eliminates randomness and hallucinations
-        groq_api_key=os.getenv("GROQ_API_KEY"),
-        max_tokens=8192
+        google_api_key=os.getenv("GOOGLE_API_KEY"),
+        max_output_tokens=2048,
     )
 
     messages = [
@@ -300,17 +239,21 @@ def run_document_analysis(collection_name: str) -> dict:
         HumanMessage(content=task_prompt)
     ]
 
-    response = llm.invoke(messages)
+    try:
+        response = llm.invoke(messages)
+    except Exception as e:
+        return {"error": str(e), "summary": None}
 
     return {
-        "raw_analysis": response.content,
-        "chunks_analyzed": len(all_chunks),
-        "collection_name": collection_name,
-        "error": None
+        "summary": response.content,
+        "error": None,
     }
 
 
-# ── LAYER 2 — FOLLOW-UP CHAT ─────────────────────────────────────
+# ── LAYER 2 — FOLLOW-UP CHAT (Groq) ───────────────────────────────
+# Also reused, unchanged, for "explain this finding" clicks — the
+# router builds a synthesized question from the finding and calls this
+# exactly like a normal chat message. See routers/analysis.py.
 
 def answer_followup_question(
     collection_name: str,
@@ -323,7 +266,8 @@ def answer_followup_question(
 
     Args:
         collection_name: ChromaDB collection for this document
-        user_question: The CA's question
+        user_question: The CA's question (or a synthesized
+                        "explain this finding" question)
         chat_history: List of {role, content} dicts from chat_messages table
 
     Returns:
@@ -368,5 +312,6 @@ def answer_followup_question(
     return {
         "answer": response.content,
         "chunks_used": len(chunks),
+        "chunks": chunks,
         "error": None
     }

@@ -98,20 +98,25 @@ def process_file(file_path: str, document_id: str) -> bool:
             page_count=page_count,
         )
 
+        # Persist the complete raw text so it can be reused later (e.g. the
+        # background full-document summary call at analysis time) without
+        # re-running OCR/PDF extraction.
+        crud.save_extracted_text(local_db, document_id=doc_uuid, extracted_text=full_text)
+
         # Step 3a — Run the deterministic rule engine on the complete text
         findings = run_all_rules_flat(full_text)
         print(f"[{document_id}] Rule engine found {len(findings)} finding(s)")
 
-        # crud.save_findings() expects rule_name/severity/description/evidence/
-        # page/row as top-level keys, plus a nested "details" dict for everything
-        # rule-specific (amount, date, mode, occurrences, gap_days, ...). The
-        # rule engine returns those extras flat, not nested — reshape here so
-        # nothing (including rule_id, which save_findings doesn't store as its
-        # own column) gets silently dropped. Only exclude the keys actually
-        # consumed as top-level columns — rule_id stays in `details`.
-        top_level_keys = {"rule_name", "severity", "description", "evidence", "page", "row"}
+        # crud.save_findings() expects rule_id/rule_name/severity/description/
+        # evidence/page/row as top-level keys (rule_id is its own NOT NULL
+        # column on the Findings model), plus a nested "details" dict for
+        # everything else that's rule-specific (amount, date, mode,
+        # occurrences, gap_days, ...). The rule engine returns those extras
+        # flat, not nested — reshape here.
+        top_level_keys = {"rule_id", "rule_name", "severity", "description", "evidence", "page", "row"}
         db_ready_findings = [
             {
+                "rule_id": f.get("rule_id"),
                 "rule_name": f.get("rule_name"),
                 "severity": f.get("severity"),
                 "description": f.get("description"),

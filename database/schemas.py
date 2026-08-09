@@ -128,10 +128,43 @@ class ResetPassword(BaseModel):
     new_password: str
     
 
+class FindingOut(BaseModel):
+    """One rule-engine finding, as rendered on the findings dashboard."""
+    id: UUID
+    rule_id: str
+    rule_name: str
+    severity: str
+    description: str
+    evidence: Optional[str] = None
+    page: Optional[int] = None
+    row: Optional[int] = None
+    details: Optional[dict] = None
+    explanation: Optional[str] = None  # cached, only set after an "explain" click
+
+    model_config = {"from_attributes": True}
+
+
 class AnalysisReport(BaseModel):
-    """Returns the complete analysis of the document that the user upload"""
-    complete_analysis: str
+    """
+    Returned when a CA opens the analysis view.
+
+    Findings come straight from the findings table — always present
+    immediately, no LLM wait. The narrative summary is a separate,
+    slower background call (Gemini, full-document) — summary_status
+    tells the frontend whether to show it yet or poll again.
+    """
     chat_id: Optional[UUID] = None
+    findings: list[FindingOut] = []
+    summary: Optional[str] = None
+    summary_status: str  # "ready" | "pending" | "failed"
+
+
+class ExplainFindingResponse(BaseModel):
+    """Returned when a CA clicks a finding's 'explain' button."""
+    finding_id: UUID
+    explanation: str
+    chat_id: UUID
+    cached: bool  # True if this was already-cached reasoning, not a fresh LLM call
     
     
 class CreateChat(BaseModel):

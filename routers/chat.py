@@ -53,13 +53,13 @@ def send_message(
         chat_history=chat_history
     )
 
-    # 6 — save AI response
+    # 6 — save AI response (with real citations from the chunks actually used)
     crud.save_chat_message(
         db,
         chat_id,
         role="assistant",
         content=result["answer"],
-        citations=None
+        citations=result.get("chunks")
     )
 
     return {

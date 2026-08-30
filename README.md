@@ -14,6 +14,7 @@ DocuMind helps CAs process bank statements, GST returns, invoices, and financial
 - Runs deterministic rule-based findings on the raw text
 - Creates ChromaDB vector stores for retrieval-based follow-up analysis
 - Provides authenticated endpoints for documents, analysis, chat, billing, and export
+- Extracts bank-statement tables and creates a structured Excel workbook
 
 ---
 
@@ -35,6 +36,14 @@ DocuMind helps CAs process bank statements, GST returns, invoices, and financial
 - Scanned PDFs and images use `pytesseract` OCR
 - Both extraction paths produce the same unified raw text
 - The same text is used for deterministic findings and Chroma embeddings
+
+### Bank Statement Excel Processing
+- Supports bank statements with columns such as `Tran Date`, `Chq No`, `Particulars`, `Debit`, `Credit`, `Balance`, and `Init.Br`
+- Normalizes common PDF-extracted header variations
+- Separates credit and debit transactions and groups them by party, year, and month
+- Creates an Excel workbook beside each uploaded PDF in `upload-pdf/`, using the same unique filename with an `.xlsx` extension
+- The workbook contains `Credit`, `Debit`, `Credit Summary`, `Debit Summary`, and `Combined Summary` sheets
+- The workbook is currently stored on the server filesystem; a dedicated workbook download endpoint is not yet available
 
 ### Analysis and Chat
 - `/analysis/{document_id}` returns the document analysis when processing is complete
@@ -68,6 +77,8 @@ DocuMind helps CAs process bank statements, GST returns, invoices, and financial
 | LLM | Groq via `langchain-groq` |
 | OCR | Tesseract via `pytesseract` |
 | PDF parsing | PyPDFLoader |
+| Bank table extraction | `tabula-py` |
+| Excel generation | `pandas` + `openpyxl` |
 | Container | Docker Compose (optional; SQLite is file-based) |
 
 ---
@@ -81,7 +92,8 @@ DocuMind/
 ├── core/
 │   ├── analysis_engine.py
 │   ├── before_analysis.py
-│   └── chunking.py
+│   ├── chunking.py
+│   └── pandas_file.py
 ├── routers/
 │   ├── auth.py
 │   ├── billing.py
@@ -213,13 +225,21 @@ CHROMA_PERSIST_DIR=./chroma_store
 sudo apt install tesseract-ocr
 ```
 
-### 5. Run database migrations
+### 5. Install Java for bank-statement extraction
+
+`tabula-py` requires a Java runtime. Install Java and confirm it is available:
+
+```bash
+java -version
+```
+
+### 6. Run database migrations
 
 ```bash
 alembic upgrade head
 ```
 
-### 6. Start the API server
+### 7. Start the API server
 
 ```bash
 uvicorn app.main:documind --reload
@@ -232,9 +252,27 @@ Open `http://localhost:8000/docs` for interactive API docs.
 ## Notes
 
 - Uploads are saved under `upload-pdf/`.
+- After a bank-statement PDF upload, the Excel result is saved as `upload-pdf/<uploaded-file-id>.xlsx`.
+- PDFs uploaded before Excel export was enabled must be processed again to create their `.xlsx` file.
 - Processing first extracts full text, then runs deterministic rules and creates Chroma embeddings from the same raw text.
 - The analysis endpoint persists results in the `analysis` table.
 - Refresh tokens and password reset tokens are stored in SQLite.
+
+## Troubleshooting
+
+### Excel file is not created
+
+Ensure the project virtual environment has the Excel writer installed:
+
+```bash
+pip install openpyxl
+```
+
+Also confirm Java is installed for `tabula-py`.
+
+### Windows pandas import errors
+
+Pandas, Tabula, and OCR dependencies are loaded when their processing functions run instead of during API startup. This keeps the server startup path available when a Windows security policy blocks a native dependency. The bank-statement feature still requires a working pandas installation in the project virtual environment.
 
 ---
 

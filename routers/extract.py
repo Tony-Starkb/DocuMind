@@ -22,7 +22,7 @@ def extract_analysis(
     current_user=Depends(get_current_user),
 ):
     """Return a downloadable PDF containing the persisted analysis for a document."""
-    document = crud.get_document_by_id(db, document_id=document_id, user_id=current_user.id)
+    document = crud.get_document_by_id(db, document_id=UUID(document_id), user_id=UUID(current_user.id))
     if document is None:
         raise HTTPException(status_code=404, detail="Document not found")
 
@@ -31,8 +31,8 @@ def extract_analysis(
 
     analysis_record = crud.get_analysis_record(
         db,
-        document_id=document_id,
-        user_id=current_user.id,
+        document_id=UUID(document_id),
+        user_id=UUID(current_user.id),
     )
 
     if analysis_record is None:

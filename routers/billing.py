@@ -48,7 +48,7 @@ def user_subscription(
     db: Session = Depends(get_db),
     current_user = Depends(get_current_user),
 ):
-    subscription = crud.get_user_subscription(db, current_user.id)
+    subscription = crud.get_user_subscription(db, str(current_user.id))
     if not subscription:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Subscription not found")
     return subscription

@@ -3,7 +3,6 @@ from langchain_text_splitters.character import RecursiveCharacterTextSplitter
 from langchain_huggingface import HuggingFaceEmbeddings
 from langchain_core.documents import Document
 from langchain_community.vectorstores import Chroma
-import pytesseract
 from PIL import Image
 import io
 import os
@@ -26,6 +25,13 @@ def extract_text_from_pdf(path: str) -> tuple:
 
 def images_to_text_list(image_list: list):
     """Extract text from PyMuPDF Pixmap objects using Tesseract OCR."""
+    import pytesseract
+
+    if os.name == "nt":
+        tesseract_path = r"C:\Program Files\Tesseract-OCR\tesseract.exe"
+        if os.path.exists(tesseract_path):
+            pytesseract.pytesseract.tesseract_cmd = tesseract_path
+
     text = []
     try:
         for pix in image_list:

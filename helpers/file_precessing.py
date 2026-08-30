@@ -2,7 +2,7 @@
 Background processing pipeline.
 Called after upload — extracts complete text, runs the deterministic rule
 engine, chunks + embeds into ChromaDB. Updates document status in
-PostgreSQL at each stage.
+SQLite at each stage.
 """
 
 from core.chunking import (
@@ -31,7 +31,7 @@ def process_file(file_path: str, document_id: str) -> bool:
        is the source of truth for both of the next two steps:
          a. Run all 20 deterministic rules against it (core/before_analysis.py)
          b. Chunk it and embed the chunks into ChromaDB (core/chunking.py)
-    4. Save vector store metadata to PostgreSQL
+    4. Save vector store metadata to SQLite
     5. Update status → complete
     On any failure: update status → failed
 
@@ -47,7 +47,7 @@ def process_file(file_path: str, document_id: str) -> bool:
 
     Args:
         file_path: Path to the uploaded file on disk
-        document_id: PostgreSQL document UUID — used to update status
+        document_id: Document UUID — used to update status
     """
 
     # Background tasks run in a separate thread — create fresh DB session.
@@ -127,7 +127,7 @@ def process_file(file_path: str, document_id: str) -> bool:
             }
             for f in findings
         ]
-        crud.save_findings(local_db, findings=db_ready_findings, document_id=doc_uuid)
+        crud.save_findings(local_db, findings=db_ready_findings, document_id=str(doc_uuid))
         print(f"[{document_id}] Findings saved to DB")
 
         # Step 3b — Chunk the SAME text and embed it into ChromaDB

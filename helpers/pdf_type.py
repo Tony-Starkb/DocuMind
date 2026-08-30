@@ -6,11 +6,6 @@ the complete project
 
 import fitz
 import mimetypes
-import pytesseract
-import platform
-
-if platform.system() == "Windows":
-    pytesseract.pytesseract.tesseract_cmd = r"C:\Program Files\Tesseract-OCR\tesseract.exe"
 
 
 def is_scanned_pdf(file_path: str) -> bool:

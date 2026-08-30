@@ -13,8 +13,10 @@ from database.database import get_db
 from helpers.password_hashing import validate_password_hash
 from datetime import timedelta, datetime, timezone
 from jose import jwt
+from jose.exceptions import JWTError
 import os
 from dotenv import load_dotenv
+from uuid import UUID
 
 
 load_dotenv()
@@ -65,7 +67,7 @@ def get_current_user(token: str = Depends(OAuth2PasswordBearer(tokenUrl="/auth/l
                 status_code=status.HTTP_401_UNAUTHORIZED,
                 detail="Invalid authentication credentials",
             )
-        user = get_user_by_id(db, user_id)
+        user = get_user_by_id(db, UUID(user_id))
         if user is None:
             raise HTTPException(
                 status_code=status.HTTP_401_UNAUTHORIZED,
@@ -77,7 +79,7 @@ def get_current_user(token: str = Depends(OAuth2PasswordBearer(tokenUrl="/auth/l
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Token has expired",
         )
-    except jwt.PyJWTError:
+    except JWTError:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Invalid token",

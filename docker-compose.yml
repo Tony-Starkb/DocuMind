@@ -1,18 +1,3 @@
 version: "3.8"
 
-services:
-  postgres:
-    image: postgres:15
-    container_name: documind_postgres
-    restart: always
-    environment:
-      POSTGRES_USER: documind
-      POSTGRES_PASSWORD: documind
-      POSTGRES_DB: documind
-    ports:
-      - "5432:5432"
-    volumes:
-      - postgres_data:/var/lib/postgresql/data
-
-volumes:
-  postgres_data:
+services: {}

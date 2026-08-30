@@ -6,6 +6,7 @@ from fastapi.exceptions import HTTPException
 import shutil
 import os
 import uuid
+from uuid import UUID
 import smtplib
 from email.message import EmailMessage
 from helpers.file_precessing import process_file
@@ -207,7 +208,7 @@ def renew_refresh_token(
         )
         
     refresh_token_revoked(db, refresh_token)
-    user = get_user_by_id(db, token_in_db.user_id)   
+    user = get_user_by_id(db, UUID(token_in_db.user_id))   
     
     access_token_expire = timedelta(minutes=int(ACCESS_TOKEN_EXPIRE_MINUTES))
     access_token = create_token(

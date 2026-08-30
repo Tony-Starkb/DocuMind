@@ -8,14 +8,17 @@ from pathlib import Path
 load_dotenv(dotenv_path=Path(__file__).resolve().parent.parent / ".env")
 DATABASE_URL = os.getenv("DATABASE_URL")
 
+if not DATABASE_URL:
+    raise RuntimeError("DATABASE_URL is not configured")
 
 engine = create_engine(
-    DATABASE_URL, 
-    echo=True, 
-    future=True, 
-    pool_pre_ping=True, 
-    pool_size=10, 
-    max_overflow=15
+    DATABASE_URL,
+    echo=True,
+    future=True,
+    pool_pre_ping=True,
+    connect_args={"check_same_thread": False}
+    if DATABASE_URL.startswith("sqlite")
+    else {},
 )
 
 

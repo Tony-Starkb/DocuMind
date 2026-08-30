@@ -50,7 +50,7 @@ def analysis(
     document_id: str = None,
     current_user=Depends(get_current_user)
 ):
-    db_document = crud.get_document_by_id(db, document_id=document_id, user_id=current_user.id)
+    db_document = crud.get_document_by_id(db, document_id=UUID(document_id), user_id=current_user.id)
 
     if not db_document:
         raise HTTPException(
@@ -64,16 +64,16 @@ def analysis(
             detail=f"Document with ID {document_id} is not yet processed. Current status: {db_document.status}"
         )
 
-    chat = crud.get_chat_by_document(db, document_id=document_id, user_id=current_user.id)
+    chat = crud.get_chat_by_document(db, document_id=UUID(document_id), user_id=current_user.id)
     if not chat:
-        chat = crud.create_chat(db, document_id=document_id, user_id=current_user.id)
+        chat = crud.create_chat(db, document_id=UUID(document_id), user_id=UUID(current_user.id))
 
     # Findings render instantly — straight from the findings table, no LLM wait
-    db_findings = crud.get_findings_by_document(db, document_id=document_id)
+    db_findings = crud.get_findings_by_document(db, document_id=UUID(document_id))
     findings = [schemas.FindingOut.model_validate(f) for f in db_findings]
 
     # Narrative summary — the slower, background, whole-document Gemini call
-    past_analysis = crud.get_analysis_record(db, document_id=document_id, user_id=current_user.id)
+    past_analysis = crud.get_analysis_record(db, document_id=UUID(document_id), user_id=current_user.id)
     if past_analysis is not None:
         return schemas.AnalysisReport(
             chat_id=chat.id,
@@ -119,7 +119,7 @@ def explain_finding(
     Cached: if this finding was already explained once, the cached
     explanation is returned with no new LLM call.
     """
-    db_document = crud.get_document_by_id(db, document_id=document_id, user_id=current_user.id)
+    db_document = crud.get_document_by_id(db, document_id=UUID(document_id), user_id=UUID(current_user.id))
     if not db_document:
         raise HTTPException(status_code=404, detail=f"Document with ID {document_id} not found for the current user.")
 
@@ -127,9 +127,9 @@ def explain_finding(
     if not finding:
         raise HTTPException(status_code=404, detail=f"Finding with ID {finding_id} not found for this document.")
 
-    chat = crud.get_chat_by_document(db, document_id=document_id, user_id=current_user.id)
+    chat = crud.get_chat_by_document(db, document_id=UUID(document_id), user_id=current_user.id)
     if not chat:
-        chat = crud.create_chat(db, document_id=document_id, user_id=current_user.id)
+        chat = crud.create_chat(db, document_id=UUID(document_id), user_id=current_user.id)
 
     # Already explained once — serve the cache, no LLM call
     if finding.explanation:
@@ -140,7 +140,7 @@ def explain_finding(
             cached=True,
         )
 
-    vector_store = crud.get_vector_store_by_document(db, document_id=document_id)
+    vector_store = crud.get_vector_store_by_document(db, document_id=UUID(document_id))
     if not vector_store:
         raise HTTPException(status_code=404, detail=f"Vector store for document with ID {document_id} not found.")
 

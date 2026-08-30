@@ -44,7 +44,7 @@ DocuMind helps CAs process bank statements, GST returns, invoices, and financial
 ### Auth and User Flow
 - Signup and login
 - Access token via JWT
-- Refresh tokens stored in PostgreSQL and delivered via HTTP-only cookie
+- Refresh tokens stored in SQLite and delivered via HTTP-only cookie
 - Logout revokes refresh token
 - Password reset via email token flow
 
@@ -62,13 +62,13 @@ DocuMind helps CAs process bank statements, GST returns, invoices, and financial
 | Layer | Technology |
 |---|---|
 | API | FastAPI |
-| Database | PostgreSQL + SQLAlchemy + Alembic |
+| Database | SQLite + SQLAlchemy + Alembic |
 | Vector Store | ChromaDB |
 | Embeddings | sentence-transformers/all-MiniLM-L6-v2 |
 | LLM | Groq via `langchain-groq` |
 | OCR | Tesseract via `pytesseract` |
 | PDF parsing | PyPDFLoader |
-| Container | Docker Compose |
+| Container | Docker Compose (optional; SQLite is file-based) |
 
 ---
 
@@ -181,18 +181,16 @@ cd DocuMind
 pip install -e .
 ```
 
-### 2. Start PostgreSQL
+### 2. Configure SQLite
 
-```bash
-docker-compose up -d
-```
+SQLite is file-based, so no database service or container is required.
 
 ### 3. Configure environment variables
 
 Create a `.env` file at the repo root:
 
 ```bash
-DATABASE_URL=postgresql://documind:documind@localhost:5432/documind
+DATABASE_URL=sqlite:///./documind.db
 SECRET_KEY=your_secret_key
 ALGORITHM=HS256
 ACCESS_TOKEN_EXPIRE_MINUTES=15
@@ -236,7 +234,7 @@ Open `http://localhost:8000/docs` for interactive API docs.
 - Uploads are saved under `upload-pdf/`.
 - Processing first extracts full text, then runs deterministic rules and creates Chroma embeddings from the same raw text.
 - The analysis endpoint persists results in the `analysis` table.
-- Refresh tokens and password reset tokens are stored in PostgreSQL.
+- Refresh tokens and password reset tokens are stored in SQLite.
 
 ---
 

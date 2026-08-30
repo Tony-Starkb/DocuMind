@@ -14,5 +14,6 @@ alembic.ini
 
 
 # Document files and folders
-upload-pdf
+upload-pdf/
 chroma_store
+*.db
